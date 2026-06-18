@@ -4,7 +4,7 @@
  * Mirrors src/resolver.js but uses the browser-safe backend dispatch modules.
  */
 
-const { getCacheKey } = require('./context.browser');
+const { getCacheKey, getDbQueryHierarchy } = require('./context.browser');
 const { getCached, setCached } = require('./cache');
 const { queryDatabase } = require('./db-backend.browser');
 const { readFromFilesystem } = require('./fs-backend.browser');
@@ -21,7 +21,7 @@ async function resolveAsset(key, defaultValue = undefined, contextOverride = {},
   }
 
   try {
-    const dbResult = await queryDatabase([{ ...contextOverride, key }]);
+    const dbResult = await queryDatabase(getDbQueryHierarchy(key, contextOverride));
     if (dbResult !== null && dbResult !== undefined) {
       setCached(cacheKey, true, dbResult);
       return dbResult;
