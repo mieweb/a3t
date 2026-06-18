@@ -5,8 +5,8 @@
 
 const { setA3tContext, getA3tContext } = require('./context');
 const { clearCache, getCacheStats } = require('./cache');
-const { setDbBackend, setMongoDbBackend, getDbBackend } = require('./db-backend');
-const { setFsBackend, setNodeFsBackend, setMeteorAssetsBackend, autoDetectFsBackend, getFsBackend } = require('./fs-backend');
+const { setDbBackend, setMongoDbBackend, getDbBackend, writeToDatabase, deleteFromDatabase } = require('./db-backend');
+const { setFsBackend, setNodeFsBackend, setMeteorAssetsBackend, setHttpFsBackend, autoDetectFsBackend, getFsBackend } = require('./fs-backend');
 const { resolveAsset, resolveAssets } = require('./resolver');
 const { initLogging, getLogger } = require('./logging');
 
@@ -87,6 +87,8 @@ function init(config = {}) {
   if (config.fs) {
     if (config.fs.rootPath) {
       setNodeFsBackend(config.fs.rootPath);
+    } else if (config.fs.httpBaseUrl) {
+      setHttpFsBackend(config.fs.httpBaseUrl);
     } else if (config.fs.meteor) {
       setMeteorAssetsBackend();
     } else if (config.fs.backend) {
@@ -115,6 +117,35 @@ function incrementNonce() {
   return newNonce;
 }
 
+/**
+ * Write an asset to the DB backend, then invalidate the cache.
+ * Requires the active DB backend to implement writeAsset(query, value).
+ * @param {string} key - Asset key
+ * @param {any} value - Value to persist
+ * @param {Object} [contextOverride] - Optional context override
+ * @returns {Promise<void>}
+ */
+async function set(key, value, contextOverride = {}) {
+  const { getDbQueryHierarchy } = require('./context');
+  const context = { ...getA3tContext(), ...contextOverride };
+  const query = { ...contextOverride, key };
+  await writeToDatabase(query, value);
+  incrementNonce();
+}
+
+/**
+ * Remove an asset from the DB backend, then invalidate the cache.
+ * Requires the active DB backend to implement deleteAsset(query).
+ * @param {string} key - Asset key
+ * @param {Object} [contextOverride] - Optional context override
+ * @returns {Promise<void>}
+ */
+async function remove(key, contextOverride = {}) {
+  const query = { ...contextOverride, key };
+  await deleteFromDatabase(query);
+  incrementNonce();
+}
+
 // Main a3t object with all public methods
 const a3t = {
   // Core API
@@ -122,6 +153,8 @@ const a3t = {
   __,
   getBinary,
   getMultiple,
+  set,
+  remove,
   
   // Configuration
   init,
@@ -136,6 +169,7 @@ const a3t = {
   setFsBackend,
   setNodeFsBackend,
   setMeteorAssetsBackend,
+  setHttpFsBackend,
   autoDetectFsBackend,
   getFsBackend,
   
@@ -147,8 +181,5 @@ const a3t = {
   initLogging,
   getLogger,
 };
-
-// Auto-initialize with default settings
-autoDetectFsBackend();
 
 module.exports = a3t;

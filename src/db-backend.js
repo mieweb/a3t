@@ -59,6 +59,33 @@ function setMongoDbBackend(client, databaseName, collectionName) {
 }
 
 /**
+ * Write an asset to the database backend.
+ * The backend must implement writeAsset(query, value).
+ * @param {Object} query - Context + key descriptor (same shape as findAsset query)
+ * @param {any} value - Value to persist
+ * @returns {Promise<void>}
+ */
+async function writeToDatabase(query, value) {
+  if (!dbBackend || typeof dbBackend.writeAsset !== 'function') {
+    throw new Error('a3t: current DB backend does not support writeAsset');
+  }
+  await dbBackend.writeAsset(query, value);
+}
+
+/**
+ * Delete an asset from the database backend.
+ * The backend must implement deleteAsset(query).
+ * @param {Object} query - Context + key descriptor
+ * @returns {Promise<void>}
+ */
+async function deleteFromDatabase(query) {
+  if (!dbBackend || typeof dbBackend.deleteAsset !== 'function') {
+    throw new Error('a3t: current DB backend does not support deleteAsset');
+  }
+  await dbBackend.deleteAsset(query);
+}
+
+/**
  * Query database for asset using hierarchy
  * @param {Array} queries - Array of query objects in order of priority
  * @returns {Promise<any|null>} Asset value or null if not found
@@ -96,5 +123,7 @@ module.exports = {
   setDbBackend,
   setMongoDbBackend,
   queryDatabase,
+  writeToDatabase,
+  deleteFromDatabase,
   getDbBackend,
 };

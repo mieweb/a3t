@@ -3,12 +3,25 @@
  * Supports Node.js fs/promises and Meteor Assets API
  */
 
-const fs = require('fs').promises;
-const path = require('path');
 const { logBackend } = require('./logging');
 
 let fsBackend = null;
 let assetsRootPath = 'assets';
+
+function getNodeFsModules() {
+  return {
+    fs: require('fs').promises,
+    path: require('path'),
+  };
+}
+
+function getFetchImplementation() {
+  if (typeof fetch !== 'function') {
+    throw new Error('Fetch API is not available');
+  }
+
+  return fetch;
+}
 
 /**
  * Default Node.js filesystem backend
@@ -20,6 +33,7 @@ class NodeFsBackend {
   
   async readAsset(key) {
     try {
+      const { fs, path } = getNodeFsModules();
       const fullPath = path.join(this.rootPath, key);
       
       // Security check: ensure the resolved path is within the root directory
@@ -46,6 +60,7 @@ class NodeFsBackend {
   
   async readBinaryAsset(key) {
     try {
+      const { fs, path } = getNodeFsModules();
       const fullPath = path.join(this.rootPath, key);
       
       // Security check: ensure the resolved path is within the root directory
@@ -109,6 +124,55 @@ class MeteorAssetsBackend {
 }
 
 /**
+ * HTTP backend for remote or bundled assets
+ */
+class HttpBackend {
+  constructor(baseUrl) {
+    this.baseUrl = baseUrl;
+  }
+
+  async readAsset(key) {
+    try {
+      const fetchImpl = getFetchImplementation();
+      const url = new URL(key, this.baseUrl);
+      const response = await fetchImpl(url.toString());
+
+      if (!response.ok) {
+        logBackend('http', 'readAsset', key, false, new Error(`HTTP ${response.status}`));
+        return null;
+      }
+
+      const content = await response.text();
+      logBackend('http', 'readAsset', key, true);
+      return content;
+    } catch (error) {
+      logBackend('http', 'readAsset', key, false, error);
+      return null;
+    }
+  }
+
+  async readBinaryAsset(key) {
+    try {
+      const fetchImpl = getFetchImplementation();
+      const url = new URL(key, this.baseUrl);
+      const response = await fetchImpl(url.toString());
+
+      if (!response.ok) {
+        logBackend('http', 'readBinaryAsset', key, false, new Error(`HTTP ${response.status}`));
+        return null;
+      }
+
+      const buffer = await response.arrayBuffer();
+      logBackend('http', 'readBinaryAsset', key, true);
+      return Buffer.from(buffer);
+    } catch (error) {
+      logBackend('http', 'readBinaryAsset', key, false, error);
+      return null;
+    }
+  }
+}
+
+/**
  * Set custom filesystem backend
  * @param {Object} backend - Filesystem backend with readAsset(key) and readBinaryAsset(key) methods
  */
@@ -130,6 +194,14 @@ function setNodeFsBackend(rootPath = 'assets') {
  */
 function setMeteorAssetsBackend() {
   fsBackend = new MeteorAssetsBackend();
+}
+
+/**
+ * Set HTTP backend
+ * @param {string} baseUrl - Base URL for assets
+ */
+function setHttpFsBackend(baseUrl) {
+  fsBackend = new HttpBackend(baseUrl);
 }
 
 /**
@@ -179,9 +251,11 @@ function getFsBackend() {
 module.exports = {
   NodeFsBackend,
   MeteorAssetsBackend,
+  HttpBackend,
   setFsBackend,
   setNodeFsBackend,
   setMeteorAssetsBackend,
+  setHttpFsBackend,
   autoDetectFsBackend,
   readFromFilesystem,
   getFsBackend,
