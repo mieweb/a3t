@@ -230,7 +230,7 @@ a3t.setFsBackend({
 
 ## API Reference
 
-See [API.md](./API.md) for complete API documentation.
+See the docs site API reference at [docs/api.md](./docs/api.md).
 
 ## Testing
 

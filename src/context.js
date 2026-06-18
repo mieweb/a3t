@@ -3,12 +3,14 @@
  * Handles global and per-request context including language, workspace, system, buildHash, nonce
  */
 
+const env = typeof process !== 'undefined' && process.env ? process.env : {};
+
 let globalContext = {
   language: null,
   workspace: null,
   system: null,
-  buildHash: process.env.A3T_BUILD_HASH || 'default',
-  nonce: parseInt(process.env.A3T_NONCE || '0'),
+  buildHash: env.A3T_BUILD_HASH || 'default',
+  nonce: parseInt(env.A3T_NONCE || '0', 10),
   // Allow additional context fields for extensibility
 };
 

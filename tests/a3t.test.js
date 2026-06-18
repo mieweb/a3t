@@ -145,4 +145,29 @@ test('a3t Main API', async (t) => {
       }
     }
   });
+
+  await t.test('should get assets from HTTP backend via init config', async () => {
+    const originalFetch = global.fetch;
+
+    global.fetch = async (url) => {
+      assert.equal(url, 'https://example.test/assets/prompts/summary.txt');
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return 'remote init summary';
+        },
+      };
+    };
+
+    try {
+      a3t.clearCache();
+      a3t.init({ fs: { httpBaseUrl: 'https://example.test/assets/' } });
+
+      const summary = await a3t.get('prompts/summary.txt');
+      assert.equal(summary, 'remote init summary');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

@@ -4,9 +4,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
 const path = require('path');
+const vm = require('node:vm');
 
-const { NodeFsBackend, setNodeFsBackend, readFromFilesystem, autoDetectFsBackend } = require('../src/fs-backend');
+const { NodeFsBackend, HttpBackend, setNodeFsBackend, setHttpFsBackend, readFromFilesystem, autoDetectFsBackend } = require('../src/fs-backend');
 
 test('Filesystem Backend', async (t) => {
   const assetsPath = path.join(__dirname, '..', 'assets');
@@ -82,5 +84,73 @@ test('Filesystem Backend', async (t) => {
     // We can't easily test the actual auto-detection without mocking globals
     // but we can verify it doesn't throw
     assert.ok(true);
+  });
+
+  await t.test('should read text assets over HTTP', async () => {
+    const originalFetch = global.fetch;
+
+    global.fetch = async (url) => {
+      assert.equal(url, 'https://example.test/assets/prompts/summary.txt');
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return 'remote summary';
+        },
+      };
+    };
+
+    try {
+      const backend = new HttpBackend('https://example.test/assets/');
+      const content = await backend.readAsset('prompts/summary.txt');
+      assert.equal(content, 'remote summary');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  await t.test('should wire HTTP backend through readFromFilesystem', async () => {
+    const originalFetch = global.fetch;
+
+    global.fetch = async (url) => {
+      assert.equal(url, 'https://example.test/assets/i18n/en.json');
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return '{"welcome":"remote"}';
+        },
+      };
+    };
+
+    try {
+      setHttpFsBackend('https://example.test/assets/');
+      const content = await readFromFilesystem('i18n/en.json');
+      assert.equal(content, '{"welcome":"remote"}');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  await t.test('should load module without requiring fs or path eagerly', () => {
+    const sourcePath = path.join(__dirname, '..', 'src', 'fs-backend.js');
+    const source = fs.readFileSync(sourcePath, 'utf8');
+    const requested = [];
+    const sandbox = {
+      module: { exports: {} },
+      exports: {},
+      require(id) {
+        requested.push(id);
+        if (id === './logging') {
+          return { logBackend() {} };
+        }
+        throw new Error(`Unexpected eager require: ${id}`);
+      },
+    };
+
+    vm.runInNewContext(source, sandbox, { filename: sourcePath });
+
+    assert.deepEqual(requested, ['./logging']);
+    assert.equal(typeof sandbox.module.exports.NodeFsBackend, 'function');
   });
 });

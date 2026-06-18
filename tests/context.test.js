@@ -4,6 +4,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 const { setA3tContext, getA3tContext, getCacheKey, getDbQueryHierarchy } = require('../src/context');
 
@@ -85,5 +88,23 @@ test('Context Management', async (t) => {
     assert.deepEqual(queries[0], { workspace: 'ws1', language: 'es', key: 'test/key' });
     assert.deepEqual(queries[1], { workspace: 'ws1', key: 'test/key' });
     assert.deepEqual(queries[2], { language: 'es', key: 'test/key' });
+  });
+
+  await t.test('should load without process globals', () => {
+    const sourcePath = path.join(__dirname, '..', 'src', 'context.js');
+    const source = fs.readFileSync(sourcePath, 'utf8');
+    const sandbox = {
+      module: { exports: {} },
+      exports: {},
+      require,
+    };
+
+    vm.runInNewContext(source, sandbox, { filename: sourcePath });
+
+    const loaded = sandbox.module.exports;
+    const context = loaded.getA3tContext();
+
+    assert.equal(context.buildHash, 'default');
+    assert.equal(context.nonce, 0);
   });
 });

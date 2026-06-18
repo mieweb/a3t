@@ -38,6 +38,7 @@ export interface A3tConfig {
   };
   fs?: {
     rootPath?: string;
+    httpBaseUrl?: string;
     meteor?: boolean;
     backend?: FsBackend;
   };
@@ -50,12 +51,19 @@ export interface CacheStats {
   keys: string[];
 }
 
+export interface WritableDbBackend extends DbBackend {
+  writeAsset(query: Record<string, any>, value: any): Promise<void>;
+  deleteAsset(query: Record<string, any>): Promise<void>;
+}
+
 export interface A3t {
   // Core API
   get(key: string, defaultValue?: any, contextOverride?: A3tContext): Promise<any>;
   __(key: string, defaultValue?: any, contextOverride?: A3tContext): Promise<any>;
   getBinary(key: string, defaultValue?: Buffer, contextOverride?: A3tContext): Promise<Buffer | undefined>;
   getMultiple(keys: string[], defaults?: Record<string, any>, contextOverride?: A3tContext): Promise<Record<string, any>>;
+  set(key: string, value: any, contextOverride?: A3tContext): Promise<void>;
+  remove(key: string, contextOverride?: A3tContext): Promise<void>;
   
   // Configuration
   init(config?: A3tConfig): void;
@@ -70,6 +78,7 @@ export interface A3t {
   setFsBackend(backend: FsBackend): void;
   setNodeFsBackend(rootPath?: string): void;
   setMeteorAssetsBackend(): void;
+  setHttpFsBackend(baseUrl: string): void;
   autoDetectFsBackend(): void;
   getFsBackend(): FsBackend | null;
   
